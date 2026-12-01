@@ -181,6 +181,14 @@ Content-Type: application/json
 
 { "disponible": true, "esAdmin": true }
 
+### T1. Transferir saldo a otro pasajero ($ 25; cambiar la clave para repetir)
+POST {{base}}/billetera/me/transferencias
+Authorization: Bearer {{pasajero.response.body.accessToken}}
+Content-Type: application/json
+Idempotency-Key: transferencia-demo-1
+
+{ "destinatarioEmail": "pasajero2@demo.local", "importeCentavos": 2500 }
+
 ### E4. Un chofer consultando la billetera → 403 RECURSO_PROHIBIDO
 GET {{base}}/billetera/me
 Authorization: Bearer {{chofer.response.body.accessToken}}

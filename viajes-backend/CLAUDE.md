@@ -23,7 +23,7 @@ npm run lint      # ESLint con reglas de seguridad
 npm run dev       # node --watch src/servidor.js
 ```
 
-- Accesos de desarrollo (los crea el seed): `pasajero@demo.local` / `PasajeroDemo123!`, `chofer@demo.local` / `ChoferDemo123!` (ya habilitado), `operador@demo.local` / `OperadorDemo123!` y `admin@demo.local` / `AdminDemo123!`.
+- Accesos de desarrollo (los crea el seed): `pasajero@demo.local` / `PasajeroDemo123!`, `pasajero2@demo.local` (misma contraseña), `chofer@demo.local` / `ChoferDemo123!` (ya habilitado), `operador@demo.local` / `OperadorDemo123!` y `admin@demo.local` / `AdminDemo123!`.
 - `GET /health` (proceso) y `GET /ready` (las tres bases y `schema_migrations`; 503 si falta alguna migración).
 - Express 5 propaga errores de handlers `async`; no hace falta `try/catch` ni `next(err)` en las rutas.
 - `http://localhost:3000/` responde 404 `RUTA_NO_ENCONTRADA`: es sólo API. Se prueba con `curl`, REST Client o Postman.
@@ -56,8 +56,8 @@ src/
 - **Validación:** Zod `.strict()` con `safeParse` + `ErrorDeDominio('ENTRADA_INVALIDA', ...)`. No usar `.parse()` en rutas: un `ZodError` termina en 500.
 - **Autorización:** `requiereAutenticacion(tokens)` deja `req.autenticacion = { usuarioId, rol }`; el rol se verifica en cada ruta (`soloPasajero`, `soloChofer`, etc.). La propiedad del recurso se verifica en la consulta (p. ej. `buscarPorIdDelPasajero`), nunca confiando en el id que manda el cliente.
 - **Dinero:** siempre centavos enteros (`INTEGER`), nunca floats.
-- **Billetera:** no existe saldo guardado en el modelo de escritura. El saldo es la suma de `movimientos_billetera` (`carga` suma, `consumo` resta). Los movimientos son inmutables (trigger); las correcciones se registran como movimientos nuevos.
-- **Transacciones:** `pool.connect()` → `BEGIN` → `SELECT ... FOR UPDATE` → `COMMIT` / `ROLLBACK` en `catch` → `release()` en `finally`. Orden de bloqueo usado: viaje → ofertas del viaje (`ORDER BY id`) → perfil de chofer, y viaje → billetera (la billetera en su propia base, con el viaje bloqueado; ADR 008). Mantenerlo para no generar interbloqueos.
+- **Billetera:** no existe saldo guardado en el modelo de escritura. El saldo es la suma de `movimientos_billetera` (`carga` y `transferencia_recibida` suman; `consumo` y `transferencia_enviada` restan: `variacionDeSaldo`). Los movimientos son inmutables (trigger); las correcciones se registran como movimientos nuevos.
+- **Transacciones:** `pool.connect()` → `BEGIN` → `SELECT ... FOR UPDATE` → `COMMIT` / `ROLLBACK` en `catch` → `release()` en `finally`. Orden de bloqueo usado: viaje → ofertas del viaje (`ORDER BY id`) → perfil de chofer, y viaje → billetera (la billetera en su propia base, con el viaje bloqueado; ADR 008). Dos billeteras (transferencia): siempre `ORDER BY id` (ADR 012). Mantenerlo para no generar interbloqueos.
 - **Eventos:** cada cambio de estado de un viaje inserta una fila en `eventos_viaje` en la misma transacción (auditoría y base del SSE). Además, un trigger (migración `006`) deja la foto de la fila en `outbox_viajes` (`ViajeCambiado`) en cada `INSERT`/`UPDATE` de `viajes`: no hace falta emitirlo a mano, pero cada `UPDATE` tiene que seguir subiendo `version` (si no, lo sube el trigger).
 - **PostGIS:** puntos como `geography(Point, 4326)`; ojo, `ST_MakePoint(longitud, latitud)`.
 - **Migraciones:** nuevos archivos en `src/infra/db/migraciones/` con prefijo numérico; se ejecutan en orden alfabético. No editar migraciones ya aplicadas.
@@ -112,23 +112,23 @@ Hilo conductor: **"La billetera es un servicio dueño de sus datos (12); como ya
 
 ## Estado actual
 
-Al 27/11/2026. El contrato completo está en `docs/openapi.yaml` (0.13.0). La próxima migración de `viajes` es la `008` (la `007` agrega los nombres de los lugares); la de `billetera`, la `003` (la `002` es `intenciones_carga`).
+Al 30/11/2026. El contrato completo está en `docs/openapi.yaml` (0.14.0). La próxima migración de `viajes` es la `008` (la `007` agrega los nombres de los lugares); la de `billetera`, la `004` (la `003` es `transferencias`).
 
 | Área | Endpoints | Estado |
 |---|---|---|
 | Salud | `GET /health`, `GET /ready` (verifica las tres bases y `schema_migrations`) | Hecho |
 | Autenticación | `POST /auth/register` (pasajero/chofer), `POST /auth/login`, `GET /auth/me` | Hecho (sin refresh ni revocación) |
-| Billetera | `POST /billetera/webhooks/cargas` (HMAC + dedupe), `GET /billetera/me` (lee la proyección de `lectura`), `GET /billetera/me/movimientos` (lee la base `billetera`), `POST /billetera/me/cargas` y `POST /billetera/me/cargas/:cargaId/pagar` (carga desde la web con la pasarela simulada, que manda el mismo webhook firmado; activa salvo en producción) | Hecho, en su propia base (ADR 008 y 009) |
+| Billetera | `POST /billetera/webhooks/cargas` (HMAC + dedupe), `GET /billetera/me` (lee la proyección de `lectura`), `GET /billetera/me/movimientos` (lee la base `billetera`), `POST /billetera/me/cargas` y `POST /billetera/me/cargas/:cargaId/pagar` (carga desde la web con la pasarela simulada, que manda el mismo webhook firmado; activa salvo en producción), `POST /billetera/me/transferencias` (saldo entre pasajeros, ADR 012) | Hecho, en su propia base (ADR 008 y 009) |
 | Viajes | `POST /viajes`, `GET /viajes` (historial desde la proyección `historial_viajes`), `GET /viajes/:viajeId` (sólo el pasajero dueño; con nombres de lugares y, mientras está activo, vehículo y posición del chofer), `POST /viajes/:viajeId/reintentar-cobro`, `POST /viajes/:viajeId/cancelar` | Hecho |
 | Ofertas | `POST /viajes/:viajeId/ofertas` (chofer más cercano a ≤5 km), `POST /ofertas/:ofertaId/aceptar`, `POST /ofertas/:ofertaId/rechazar` | Hecho, con vencimiento automático en el servidor (#22) |
 | Chofer | `PUT /choferes/me/disponibilidad`, `PUT /choferes/me/ubicacion` (sin `FOR UPDATE` e historial por lotes, ADR 005), `GET /choferes/me/ofertas`, `GET /choferes/me/viaje-actual`, `POST /choferes/viajes/:viajeId/estado`, `POST /choferes/viajes/:viajeId/finalizar`, `POST /choferes/viajes/:viajeId/cancelar` | Hecho |
 | Operador | `GET /operador/viajes?estado=activos`, `POST /operador/viajes/:viajeId/cancelar` (motivo obligatorio), `POST /operador/viajes/:viajeId/reintentar-cobro` | Hecho (#24–#26) |
 | Admin | `GET /admin/choferes`, `PATCH /admin/choferes/:choferId/habilitacion`, `GET /admin/tarifa`, `POST /admin/tarifa` (fila nueva activa, `LOCK TABLE`), `GET /admin/metricas` | Hecho |
 
-- Los 13 endpoints que crean, cobran, cargan saldo o cambian la tarifa exigen `Idempotency-Key` (ADR 010). El rol se verifica antes que la clave.
-- **Tests**: 273, en `tests/dominio`, `aplicacion`, `infra`, `integracion`, `seguridad` y `concurrencia`. Un solo comando: `npm test` con `DATABASE_URL` apuntando a `viajes_test`.
+- Los 14 endpoints que crean, cobran, cargan o transfieren saldo, o cambian la tarifa exigen `Idempotency-Key` (ADR 010). El rol se verifica antes que la clave.
+- **Tests**: 286, en `tests/dominio`, `aplicacion`, `infra`, `integracion`, `seguridad` y `concurrencia`. Un solo comando: `npm test` con `DATABASE_URL` apuntando a `viajes_test`.
 - **Lint**: ESLint con `eslint-plugin-security`, 0 errores. **CI** en GitHub Actions, obligatoria en cada PR: lint, tests con PostGIS, auditoría, Semgrep y Playwright (`e2e/`, 1 recorrido hasta `pago_pendiente`).
-- **ADR**: 001 a 011. El 004 y el 005 ya están "aceptado" (el 008 reemplaza en parte al 004).
+- **ADR**: 001 a 012. El 004 y el 005 ya están "aceptado" (el 008 reemplaza en parte al 004).
 
 ## Lo que falta (por bloque del enunciado)
 
