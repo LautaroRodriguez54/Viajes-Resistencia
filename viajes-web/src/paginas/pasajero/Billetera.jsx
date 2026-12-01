@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../../api/cliente.js';
 import CargarSaldo from '../../componentes/CargarSaldo.jsx';
+import Transferir from '../../componentes/Transferir.jsx';
 import Comprobante from '../../componentes/Comprobante.jsx';
 import { FilasCargando } from '../../componentes/Cargando.jsx';
 import { nombreDelPunto } from '../../datos/lugares.js';
@@ -27,6 +28,19 @@ const recorrido = (viaje) => `${nombreDelPunto(viaje.origen)} → ${nombreDelPun
 const completo = (viaje) => viaje.estado === 'finalizado' || viaje.estado === 'pago_pendiente';
 const historialCompleto = () => api.historial(50);
 
+// El tipo del movimiento decide el signo y el texto (los importes vienen siempre positivos).
+const ingresos = new Set(['carga', 'transferencia_recibida']);
+function textoMovimiento(m, viaje) {
+  if (m.tipo === 'carga') return 'Carga';
+  if (m.tipo === 'transferencia_enviada') return `Transferencia a ${m.contraparte}`;
+  if (m.tipo === 'transferencia_recibida') return `Transferencia de ${m.contraparte}`;
+  return viaje ? `Viaje a ${nombreDelPunto(viaje.destino)}` : 'Viaje';
+}
+function iconoMovimiento(tipo) {
+  if (tipo === 'consumo') return 'icono-lista--viaje';
+  return tipo === 'transferencia_enviada' ? 'icono-lista--enviada' : 'icono-lista--carga';
+}
+
 export default function Billetera() {
   const { dato: billetera, error: errorSaldo, recargar: recargarSaldo } = usarConsultaPeriodica(api.saldo, 5000);
   const { dato: viajes, error: errorViajes, recargar: recargarViajes } = usarConsultaPeriodica(historialCompleto, 5000);
@@ -44,7 +58,7 @@ export default function Billetera() {
   const completos = viajes?.filter(completo);
 
   // La proyección del saldo se pone al día en unos cientos de ms: se consulta enseguida y otra vez al ratito.
-  function alCargar() {
+  function alMoverPlata() {
     recargarSaldo();
     recargarMovimientos();
     setTimeout(() => { recargarSaldo(); recargarMovimientos(); }, 800);
@@ -75,7 +89,8 @@ export default function Billetera() {
           {billetera ? formatearPesos(billetera.saldoCentavos) : <span className="esqueleto esqueleto--monto" aria-label="Cargando el saldo" />}
         </span>
         {errorSaldo && <p role="alert" className="aviso aviso--peligro">{errorSaldo.message}</p>}
-        <CargarSaldo alCargar={alCargar} />
+        <CargarSaldo alCargar={alMoverPlata} />
+        <Transferir saldoCentavos={billetera?.saldoCentavos} deuda={Boolean(deuda)} alTransferir={alMoverPlata} />
 
         {deuda && (
           <>
@@ -144,20 +159,20 @@ export default function Billetera() {
         <h2 id="titulo-movimientos">Movimientos</h2>
         {errorMovimientos && <p role="alert" className="aviso aviso--peligro">{errorMovimientos.message}</p>}
         {!movimientos && !errorMovimientos && <FilasCargando filas={2} />}
-        {movimientos?.length === 0 && <p className="pedir__detalle">Todavía no hay cargas ni consumos. La primera carga aparece acá.</p>}
+        {movimientos?.length === 0 && <p className="pedir__detalle">Todavía no hay movimientos. La primera carga aparece acá.</p>}
         {movimientos?.length > 0 && (
           <ul>
             {movimientos.map((m) => {
               const viaje = m.viajeId && porId.get(m.viajeId);
-              const texto = m.tipo === 'carga' ? 'Carga' : viaje ? `Viaje a ${nombreDelPunto(viaje.destino)}` : 'Viaje';
+              const ingreso = ingresos.has(m.tipo);
               return (
                 <li key={m.id} data-testid="billetera-movimiento" data-tipo={m.tipo}>
-                  <span className={m.tipo === 'carga' ? 'icono-lista icono-lista--carga' : 'icono-lista icono-lista--viaje'} aria-hidden="true" />
+                  <span className={`icono-lista ${iconoMovimiento(m.tipo)}`} aria-hidden="true" />
                   <span className="lista__texto">
-                    <span>{texto}</span>
+                    <span className="movimiento__texto">{textoMovimiento(m, viaje)}</span>
                     <span className="lista__detalle">{formatearFecha(m.creadoAt)}</span>
                   </span>
-                  {m.tipo === 'carga'
+                  {ingreso
                     ? <span className="texto-exito">+ {formatearPesos(m.importeCentavos)}</span>
                     : <span>− {formatearPesos(m.importeCentavos)}</span>}
                 </li>

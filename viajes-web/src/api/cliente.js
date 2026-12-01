@@ -24,6 +24,9 @@ const mensajes = {
   CHOFER_NO_HABILITADO: 'Un administrador todavía no habilitó tu cuenta de chofer.',
   CHOFER_NO_DISPONIBLE: 'Tenés que estar disponible para aceptar viajes.',
   CHOFER_CON_VIAJE_ACTIVO: 'Ya tenés un viaje en curso.',
+  DESTINATARIO_NO_ENCONTRADO: 'No hay ningún pasajero con ese email.',
+  TRANSFERENCIA_A_SI_MISMO: 'No podés transferirte a vos mismo.',
+  DEUDA_PENDIENTE: 'Tenés un viaje sin pagar: pagalo antes de transferir.',
   SALDO_INSUFICIENTE: 'El saldo no alcanza. No se cobró nada: cargá saldo y volvé a intentar.',
   TRANSICION_INVALIDA: 'El viaje ya cambió de estado. Actualizamos la pantalla.',
   TARIFA_NO_CONFIGURADA: 'El servicio no tiene una tarifa configurada todavía.',
@@ -101,6 +104,8 @@ export const api = {
   // Carga desde la web con la pasarela simulada (demo): crear la carga pendiente y después pagarla.
   iniciarCarga: (importeCentavos, clave) => pedir('POST', '/billetera/me/cargas', { cuerpo: { importeCentavos }, clave }),
   pagarCarga: (cargaId, clave) => pedir('POST', `/billetera/me/cargas/${cargaId}/pagar`, { clave }),
+  // Transferencia a otro pasajero por email. Responde { transferencia: { id, importeCentavos, destinatarioEmail, creadaAt } }.
+  transferir: (destinatarioEmail, importeCentavos, clave) => pedir('POST', '/billetera/me/transferencias', { cuerpo: { destinatarioEmail, importeCentavos }, clave }),
   // Movimientos desde la base `billetera` (sin atraso) e historial desde la proyección (tema 13).
   movimientos: (limite = 20) => pedir('GET', `/billetera/me/movimientos?limite=${limite}`).then((r) => r.movimientos),
   historial: (limite = 20) => pedir('GET', `/viajes?limite=${limite}`).then((r) => r.viajes),
