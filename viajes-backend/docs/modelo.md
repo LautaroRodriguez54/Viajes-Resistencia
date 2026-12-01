@@ -32,19 +32,21 @@ Hay tres bases en el mismo contenedor, cada una con su rol (ADR 008): `viajes` (
 ## Billetera
 
 - **Dinero en centavos enteros** (`src/dominio/billetera/dinero.js`). En punto flotante `0.1 + 0.2 !== 0.3`, porque los binarios no representan exactamente las fracciones decimales; con enteros la suma es exacta. `validarCentavos` rechaza todo lo que no sea un `Number.isSafeInteger` ≥ 0. En la base, todas las columnas `*_centavos` son `INTEGER`. Lo muestra `tests/dominio/billetera.test.js`.
-- **El saldo no se guarda: se calcula.** Es la suma de las cargas menos los consumos de `movimientos_billetera` (`calcularSaldo` en el dominio, `SUM` en el repositorio). No existe una columna "saldo" que se pueda pisar, así que:
+- **El saldo no se guarda: se calcula.** Es la suma de lo que entra (cargas y transferencias recibidas) menos lo que sale (consumos y transferencias enviadas) en `movimientos_billetera` (`calcularSaldo` en el dominio, `SUM` en el repositorio). No existe una columna "saldo" que se pueda pisar, así que:
   - todo cambio queda en el historial;
   - nunca se pierde una actualización entre dos procesos;
   - el saldo se puede recalcular desde cero.
 
   El costo es sumar en cada lectura. Lo resuelve la proyección de saldos del tema 13 (ADR 009, base `lectura`): `GET /billetera/me` lee de ahí, pero sirve sólo para mostrar: **el cobro siempre decide sobre la suma de movimientos, con la billetera bloqueada**.
 - **Movimientos inmutables.** Un trigger impide `UPDATE` y `DELETE` en `movimientos_billetera`. Una corrección (reintegro, ajuste) se registra como un movimiento nuevo, nunca editando el anterior.
-- **El saldo nunca queda negativo.** Sólo se inserta un `consumo` con la billetera bloqueada y después de verificar que el saldo alcanza; si no alcanza, el viaje queda en `pago_pendiente` (ver abajo).
+- **El saldo nunca queda negativo.** Sólo se inserta un `consumo` o una `transferencia_enviada` con la billetera bloqueada y después de verificar que el saldo alcanza; si no alcanza, el viaje queda en `pago_pendiente` (ver abajo) o la transferencia se rechaza.
 - **Cargas.** Las acredita el proveedor de pagos con el webhook firmado `POST /billetera/webhooks/cargas`:
   - firma HMAC-SHA256 sobre los bytes exactos del cuerpo; una firma inválida da `401 FIRMA_WEBHOOK_INVALIDA`;
   - deduplicación por `eventoExternoId` (`proveedor_evento_id` único + `ON CONFLICT DO NOTHING`): un evento repetido no acredita dos veces.
 
   En desarrollo, `npm run cargar-saldo` hace de proveedor contra ese mismo webhook. No hay ningún endpoint de carga manual.
+
+- **Transferencias entre pasajeros** (ADR 012): de $ 1 a $ 100.000 y hasta el saldo disponible, por email del destinatario. Son dos movimientos (`transferencia_enviada` y `transferencia_recibida`) en la misma transacción, con las dos billeteras bloqueadas en orden de id para que las transferencias cruzadas no se interbloqueen. No se puede transferir a uno mismo, a quien no es pasajero ni con un viaje en `pago_pendiente`. Test: `tests/integracion/transferencias.test.js`.
 
 ## Tarifa
 
@@ -67,11 +69,12 @@ importe    = redondeo a pesos( base + kilómetros × por_km + minutos × por_min
 
 ## Idempotencia
 
-Ver el ADR 010. Hay tres niveles:
+Ver el ADR 010. Hay cuatro niveles:
 
-1. **HTTP**: `Idempotency-Key` en las 11 operaciones que crean, cobran o cambian la tarifa, guardada en `claves_idempotencia`.
+1. **HTTP**: `Idempotency-Key` en las 14 operaciones que crean, cobran, cargan, transfieren o cambian la tarifa, guardada en `claves_idempotencia`.
 2. **Cobro**: a lo sumo un consumo por viaje, con `ux_un_consumo_por_viaje`.
-3. **Webhook**: `proveedor_evento_id` único.
+3. **Transferencia**: `UNIQUE (billetera_origen_id, clave)` en la base `billetera`.
+4. **Webhook**: `proveedor_evento_id` único.
 
 ## Cobro y `pago_pendiente`
 

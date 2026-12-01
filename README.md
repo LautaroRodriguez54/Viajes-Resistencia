@@ -27,6 +27,7 @@ Reglas que el sistema garantiza en la base de datos:
 - Un chofer tiene como máximo un viaje activo.
 - Un viaje se cobra una sola vez y nunca de forma parcial: si el saldo no alcanza, no se debita nada y queda como pago pendiente.
 - Una carga de saldo repetida no se acredita dos veces.
+- Un pasajero le puede transferir saldo a otro, hasta lo que tiene: se debita y acredita en la misma transacción y el saldo nunca queda negativo.
 - El dinero se guarda siempre en centavos enteros.
 - Repetir un pedido con la misma `Idempotency-Key` no repite la operación.
 
@@ -169,6 +170,7 @@ Los crea `npm run setup` (seed, **sólo para desarrollo**; no son secretos, son 
 | Rol | Email | Contraseña | Qué puede hacer |
 |---|---|---|---|
 | Pasajero | `pasajero@demo.local` | `PasajeroDemo123!` | Pedir viajes, billetera, historial. Arranca con saldo 0 |
+| Segundo pasajero | `pasajero2@demo.local` | `PasajeroDemo123!` | Para mostrar las transferencias entre pasajeros |
 | Chofer | `chofer@demo.local` | `ChoferDemo123!` | Ya habilitado (Fiat Cronos, `DEMO001`): prender "Disponible", aceptar ofertas, avanzar y finalizar |
 | Operador | `operador@demo.local` | `OperadorDemo123!` | Ver viajes activos, cancelar con motivo, reintentar cobros pendientes |
 | Administrador | `admin@demo.local` | `AdminDemo123!` | Habilitar choferes, cambiar la tarifa, métricas del proceso |
@@ -183,6 +185,7 @@ Los crea `npm run setup` (seed, **sólo para desarrollo**; no son secretos, son 
 3. **Pasajero:** elegir "Desde" y "Hasta" (se marca la ruta) y tocar "Pedir viaje".
 4. **Chofer:** aparece la oferta con la cuenta regresiva de 30 s. Aceptar y avanzar: "Voy en camino" → "Pasajero a bordo: iniciar viaje" → "Finalizar y cobrar".
 5. **Sin saldo** el viaje queda en `pago_pendiente` y no se cobra nada. Cargar saldo desde la billetera ("+ Cargar saldo") y tocar "Pagar ahora".
+   Con saldo, **"Transferir a otro pasajero"** le pasa plata a `pasajero2@demo.local`.
 6. **Operador** (`operador@demo.local`): ve los viajes activos, cancela con motivo o reintenta un cobro pendiente.
 7. **Administrador** (`admin@demo.local`): habilita a un chofer recién registrado y cambia la tarifa; el próximo viaje que se pida ya usa la nueva.
 
@@ -196,7 +199,7 @@ El detalle de cada pantalla y sus endpoints está en el [README de la web](viaje
 | `npm run demo:propiedad-datos` | Muestra que el módulo Viajes no puede leer la base de la billetera (`permission denied`, tema 12). |
 | `npm run proyecciones:reconstruir` | Rearma las proyecciones de lectura (saldos e historial) desde los outbox (tema 13). |
 | `npm run carga:ubicaciones -- --escenario=ubicaciones --duracion-s=30` | 500 choferes mandando ubicación cada 2 s mientras se piden viajes (bloque 7). Resultados en [mediciones](viajes-backend/docs/mediciones.md). |
-| `npm run demo:reiniciar -- --confirmar` | Deja la base de desarrollo como recién instalada (sólo los 4 usuarios de demo y la tarifa), para mostrar la demo prolija. Después: reiniciar el servidor y `cargar-saldo`. Sólo local. |
+| `npm run demo:reiniciar -- --confirmar` | Deja la base de desarrollo como recién instalada (sólo los 5 usuarios de demo y la tarifa), para mostrar la demo prolija. Después: reiniciar el servidor y `cargar-saldo`. Sólo local. |
 | `npm run lint` | ESLint con reglas de seguridad. |
 | `docker compose --profile docs up -d docs` | Swagger UI con el contrato en http://localhost:8080. |
 
@@ -206,6 +209,7 @@ El detalle de cada pantalla y sus endpoints está en el [README de la web](viaje
 |---|---|---|
 | Asignación única ante aceptaciones simultáneas | `SELECT ... FOR UPDATE` + índices únicos; test de 50 aceptaciones a la vez | [004](viajes-backend/docs/adr/004-concurrencia-asignacion-y-cobro.md) |
 | Cobro sin duplicados y nunca parcial (variante D) | Bloqueo de la billetera, suma de movimientos, `pago_pendiente`; test de dos cobros contra un saldo | [004](viajes-backend/docs/adr/004-concurrencia-asignacion-y-cobro.md), [008](viajes-backend/docs/adr/008-base-de-datos-por-servicio.md) |
+| Transferencias entre pasajeros | Dos movimientos en una transacción, billeteras bloqueadas en orden fijo, clave única; test de transferencias cruzadas y contra un mismo saldo | [012](viajes-backend/docs/adr/012-transferencias-entre-pasajeros.md) |
 | Base de datos por servicio (tema 12) | Billetera en su propia base, con su rol y sin consultas cruzadas | [008](viajes-backend/docs/adr/008-base-de-datos-por-servicio.md) |
 | CQRS (tema 13) | Outbox + proyecciones en la base `lectura` (saldos e historial) | [009](viajes-backend/docs/adr/009-cqrs-proyecciones.md) |
 | Idempotencia y deduplicación (tema 3) | `Idempotency-Key` en los 11 endpoints que crean, cobran o cambian la tarifa; webhook y eventos deduplicados | [010](viajes-backend/docs/adr/010-idempotencia-y-deduplicacion.md) |

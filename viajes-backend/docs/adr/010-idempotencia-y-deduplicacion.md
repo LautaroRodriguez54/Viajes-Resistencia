@@ -24,7 +24,7 @@ Los tres se complementan. El nivel HTTP le devuelve al cliente **la misma respue
 
 ## Nivel HTTP: cómo funciona
 
-Se aplica después de `requiereAutenticacion` y del rol (#29: un rol equivocado da 403 sin reservar la clave), a las 11 operaciones que crean, cobran o cambian la tarifa:
+Se aplica después de `requiereAutenticacion` y del rol (#29: un rol equivocado da 403 sin reservar la clave), a las 14 operaciones que crean, cobran, cargan, transfieren o cambian la tarifa:
 
 | Endpoint | `ambito` |
 |---|---|
@@ -39,8 +39,11 @@ Se aplica después de `requiereAutenticacion` y del rol (#29: un rol equivocado 
 | `POST /operador/viajes/:viajeId/cancelar` | `operador.cancelar_viaje` |
 | `POST /operador/viajes/:viajeId/reintentar-cobro` | `operador.reintentar_cobro` |
 | `POST /admin/tarifa` | `admin.reemplazar_tarifa` |
+| `POST /billetera/me/cargas` | `billetera.iniciar_carga` |
+| `POST /billetera/me/cargas/:cargaId/pagar` | `billetera.pagar_carga` |
+| `POST /billetera/me/transferencias` | `billetera.transferir` |
 
-Las primeras 5 son las de la decisión original (26/11); las otras 6 se sumaron con el rechazo (#22), las cancelaciones y el operador (#24–#26) y la tarifa del administrador, siguiendo la misma regla.
+Las primeras 5 son las de la decisión original (26/11); las otras 6 se sumaron con el rechazo (#22), las cancelaciones y el operador (#24–#26) y la tarifa del administrador, siguiendo la misma regla. Las 3 de la billetera llegaron con la carga desde la web y las transferencias (ADR 012).
 
 El webhook de carga no lo usa: ya tiene su propia clave (`eventoExternoId`), y quien llama es el proveedor, no un usuario con JWT.
 

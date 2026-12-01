@@ -32,6 +32,12 @@ export function crearLimitadores(config = {}) {
       ventanaMs: config.RATE_LIMIT_WEBHOOK_VENTANA_MS ?? 60_000,
       maximo: config.RATE_LIMIT_WEBHOOK_MAX ?? 60,
     }),
+    // Por usuario y no por IP: frena también el sondeo de emails registrados (DESTINATARIO_NO_ENCONTRADO).
+    transferencia: crearLimitador({
+      ventanaMs: config.RATE_LIMIT_TRANSFERENCIA_VENTANA_MS ?? 60_000,
+      maximo: config.RATE_LIMIT_TRANSFERENCIA_MAX ?? 10,
+      clavePorPedido: (req) => (req.autenticacion?.usuarioId ? `pasajero:${req.autenticacion.usuarioId}` : ipKeyGenerator(req.ip ?? '0.0.0.0')),
+    }),
     ubicacion: crearLimitador({
       ventanaMs: config.RATE_LIMIT_UBICACION_VENTANA_MS ?? 60_000,
       maximo: config.RATE_LIMIT_UBICACION_MAX ?? 60,

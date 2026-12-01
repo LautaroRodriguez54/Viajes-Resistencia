@@ -34,12 +34,13 @@ try {
     `INSERT INTO usuarios (email, password_hash, rol) VALUES ('operador@demo.local', $1, 'operador')
      ON CONFLICT DO NOTHING`, [hashOperador],
   );
-  // Pasajero y chofer de demo, con los mismos accesos que figuran en el README de la raíz.
+  // Pasajeros (dos, para mostrar las transferencias) y chofer de demo, con los mismos accesos que figuran en el README de la raíz.
   // Se crean con el repositorio real: el pasajero deja su `UsuarioRegistrado` en el outbox
   // (la billetera aparece cuando el servidor lo procesa) y el chofer queda con su perfil.
   const usuarios = crearRepositorioUsuariosPostgres(pool);
   const demo = [
     { email: 'pasajero@demo.local', password: 'PasajeroDemo123!', rol: 'pasajero' },
+    { email: 'pasajero2@demo.local', password: 'PasajeroDemo123!', rol: 'pasajero' },
     {
       email: 'chofer@demo.local',
       password: 'ChoferDemo123!',
