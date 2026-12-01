@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Viajes Resistencia · API del backend
-  version: 0.14.0
+  version: 0.14.1
   summary: Viajes a demanda con billetera y pagos (grupo 4, variante D).
   description: |
     Contrato HTTP del backend. Es la **fuente de verdad** de la API: `docs/api.md` sólo lo resume.
@@ -1480,7 +1480,7 @@ components:
           additionalProperties: false
           required: [patente, marca, modelo]
           properties:
-            patente: { type: string, minLength: 4, maxLength: 16 }
+            patente: { type: string, minLength: 4, maxLength: 16, description: 'Se guarda en mayúsculas, sin espacios ni guiones; es única.' }
             marca: { type: string, minLength: 1, maxLength: 60 }
             modelo: { type: string, minLength: 1, maxLength: 60 }
     Usuario:
