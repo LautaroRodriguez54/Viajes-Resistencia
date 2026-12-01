@@ -2,11 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Mapa from '../../componentes/Mapa.jsx';
 import Comprobante from '../../componentes/Comprobante.jsx';
 import { api } from '../../api/cliente.js';
-import { distanciaMetros, nombreDe, posicionChoferDemo } from '../../datos/lugares.js';
+import { distanciaMetros, nombreDe, posicionInicialDe } from '../../datos/lugares.js';
 import { buscarRuta } from '../../mapas/rutas.js';
 import { largoDeRuta, puntoEnRuta } from '../../mapas/recorrido.js';
 import { conClave, usarClaveIdempotente, usarConsultaPeriodica } from '../../ganchos.js';
 import { formatearDistancia, formatearPesos } from '../../formato.js';
+import { usarSesion } from '../../sesion.jsx';
 
 // Pantalla 5 del diseño, conectada:
 // - "Disponible": PUT /choferes/me/disponibilidad y, mientras está prendido,
@@ -95,8 +96,9 @@ export default function Oferta() {
 
   // Dónde está el chofer: arranca junto a la plaza y se mueve durante el viaje. Termina donde dejó al
   // pasajero (como un chofer real), que sigue dentro del radio de 5 km de la demo.
-  const [posicion, setPosicion] = useState(posicionChoferDemo);
-  const posicionRef = useRef(posicionChoferDemo);
+  const { usuario } = usarSesion();
+  const [posicion, setPosicion] = useState(() => posicionInicialDe(usuario?.email));
+  const posicionRef = useRef(posicion);
   const [inicioTramo, setInicioTramo] = useState(null);
   const viajeRef = useRef(null);
   viajeRef.current = viaje;

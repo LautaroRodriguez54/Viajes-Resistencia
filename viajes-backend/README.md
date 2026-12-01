@@ -58,7 +58,9 @@ Accesos de desarrollo que crea `npm run setup` (seed):
 |---|---|---|
 | Pasajero | `pasajero@demo.local` | `PasajeroDemo123!` |
 | Segundo pasajero (para las transferencias) | `pasajero2@demo.local` | `PasajeroDemo123!` |
+| Tercer pasajero (sin saldo, para el pago pendiente) | `pasajero3@demo.local` | `PasajeroDemo123!` |
 | Chofer (ya habilitado, patente `DEMO001`) | `chofer@demo.local` | `ChoferDemo123!` |
+| Choferes 2, 3 y 5 (habilitados) y 4 (sin habilitar) | `chofer2@demo.local` a `chofer5@demo.local` | `ChoferDemo123!` |
 | Operador | `operador@demo.local` | `OperadorDemo123!` |
 | Administrador | `admin@demo.local` | `AdminDemo123!` |
 
