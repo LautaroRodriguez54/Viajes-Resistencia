@@ -42,30 +42,125 @@ Reglas que el sistema garantiza en la base de datos:
 
 ## Cómo correrlo
 
-Requisitos: Node.js 22, Docker y Docker Compose. En Windows, abrir Docker Desktop antes.
+Guía para una **computadora nueva**, desde cero. No hace falta crear cuentas, claves ni configurar nada a mano. La primera vez lleva unos 15 minutos (casi todo es esperar descargas).
 
-**Backend** (desde `viajes-backend/`):
+Resumen: se instalan tres programas, se descarga el repo, se arranca la **base de datos** (Docker), después el **backend** y por último la **web**.
 
-```bash
-cp .env.example .env
-npm install
-docker compose up -d
-npm run setup          # crea las 3 bases y sus roles, aplica migraciones y carga el seed
-npm run setup:test     # bases *_test para los tests de integración
-npm test               # con DATABASE_URL apuntando a viajes_test corren todos (ver README del backend)
-npm run dev            # http://localhost:3000
+### Paso 1. Instalar los programas (una sola vez)
+
+| Programa | Descarga | Nota |
+|---|---|---|
+| **Node.js 22 LTS** | https://nodejs.org/en/download (elegir la versión **22**) | Incluye `npm`. Dejar las opciones por defecto. |
+| **Docker Desktop** | https://www.docker.com/products/docker-desktop/ | En Windows usa WSL 2: si el instalador lo pide, aceptar y **reiniciar la PC**. |
+| **Git** | https://git-scm.com/downloads | Opcional: sin Git se puede bajar el ZIP (paso 2). |
+
+Después de instalar:
+
+1. **Abrir Docker Desktop** y esperar a que abajo a la izquierda diga **"Engine running"**. Tiene que quedar abierto mientras se usa la aplicación.
+2. Abrir una terminal **nueva**. En Windows: menú Inicio → escribir `cmd` → **Símbolo del sistema**. Todos los comandos de esta guía van ahí, **uno por línea** (en Windows PowerShell 5.1 no existe `&&`).
+3. Comprobar que quedó todo instalado (cada comando tiene que mostrar un número de versión):
+
+```
+node -v
+npm -v
+docker version
 ```
 
-Comprobar con `GET http://localhost:3000/health` (el proceso) y `GET http://localhost:3000/ready` (las 3 bases y las migraciones). Es sólo API: se prueba con `curl`, REST Client o Postman, o desde la web.
+### Paso 2. Descargar el proyecto
 
-**Web** (desde `viajes-web/`, en otra terminal):
+Con Git:
 
-```bash
-npm install
-npm run dev            # http://localhost:5173
+```
+git clone https://github.com/LautaroRodriguez54/Viajes-Resistencia.git
+cd Viajes-Resistencia
 ```
 
-En Windows PowerShell 5.1 no existe `&&`: ejecutar los comandos uno por línea.
+Sin Git: en la página del repo, botón verde **Code → Download ZIP**, descomprimirlo y entrar con `cd` a la carpeta que contiene `viajes-backend` y `viajes-web`.
+
+### Paso 3. Preparar y arrancar el backend (terminal 1)
+
+```
+cd viajes-backend
+copy .env.example .env
+npm install
+docker compose up -d --wait
+npm run setup
+npm run dev
+```
+
+En Mac o Linux, usar `cp .env.example .env` en lugar de `copy`.
+
+| Comando | Qué hace |
+|---|---|
+| `copy .env.example .env` | Crea la configuración local. No hay que editarla. |
+| `npm install` | Descarga las dependencias. |
+| `docker compose up -d --wait` | Arranca PostgreSQL + PostGIS y **espera a que esté listo**. La primera vez descarga la imagen. Tiene que terminar en `Healthy`. |
+| `npm run setup` | Crea las 3 bases con sus roles, aplica las migraciones y carga los usuarios de prueba. Tiene que terminar en `Parámetros de tarifa y usuarios de desarrollo cargados.` |
+| `npm run dev` | Arranca el backend en http://localhost:3000. La terminal queda ocupada: **no cerrarla**. |
+
+**Comprobar:** abrir http://localhost:3000/ready en el navegador. Tiene que mostrar `{"ok":true}` (las 3 bases y las migraciones están bien). `http://localhost:3000/health` comprueba sólo el proceso. Es normal que http://localhost:3000 a secas no muestre ninguna página: es sólo API, se prueba con `curl`, REST Client o Postman, o desde la web.
+
+### Paso 4. Arrancar la web (terminal 2)
+
+Abrir **otra** terminal, sin cerrar la primera, e ir a la carpeta `Viajes-Resistencia`. Si se clonó en la carpeta donde abre la terminal:
+
+```
+cd Viajes-Resistencia
+cd viajes-web
+npm install
+npm run dev
+```
+
+La web no necesita `.env`. Esta terminal también queda abierta.
+
+### Paso 5. Entrar a la aplicación
+
+Abrir **http://localhost:5173** e ingresar con cualquiera de los [accesos de prueba](#accesos-de-prueba). Para ver un viaje completo, seguir el [recorrido de la demo](#recorrido-de-la-demo).
+
+Con internet se ve el mapa real (OpenStreetMap, sin claves); si no carga, la web muestra un mapa dibujado.
+
+### Correr los tests (opcional, terminal 3)
+
+En **otra** terminal, dentro de `viajes-backend`. Los que no necesitan base:
+
+```
+npm test
+```
+
+Así, los de integración y concurrencia aparecen como `skipped`. Para correr **todos** (los datos de la aplicación no se tocan, usan bases `*_test` aparte), en el Símbolo del sistema:
+
+```
+npm run setup:test
+set DATABASE_URL=postgres://viajes:viajes@localhost:5433/viajes_test
+npm test
+```
+
+En PowerShell, la segunda línea es `$env:DATABASE_URL='postgres://viajes:viajes@localhost:5433/viajes_test'`; en Mac o Linux, `export DATABASE_URL=postgres://viajes:viajes@localhost:5433/viajes_test`. Al terminar, **cerrar esa terminal** para no usar la base de tests con la aplicación. Más detalle en el [README del backend](viajes-backend/README.md).
+
+### Apagar y volver a arrancar
+
+- **Apagar:** `Ctrl + C` en las terminales del backend y de la web, y `docker compose stop` en `viajes-backend`. Los datos se conservan.
+- **Volver a arrancar** (ya no hace falta instalar ni correr `setup`): abrir Docker Desktop y después
+
+  | Terminal 1 (`viajes-backend`) | Terminal 2 (`viajes-web`) |
+  |---|---|
+  | `docker compose up -d --wait` y luego `npm run dev` | `npm run dev` |
+
+### Si algo falla
+
+| Mensaje o síntoma | Solución |
+|---|---|
+| `failed to connect to the docker API` / `Cannot connect to the Docker daemon` | Docker Desktop está cerrado o todavía arrancando: abrirlo, esperar "Engine running" y repetir el comando. |
+| `Connection terminated unexpectedly` o `ECONNREFUSED` en `npm run setup` | La base todavía no estaba lista: correr `docker compose up -d --wait` y repetir `npm run setup` (se puede repetir sin problema). |
+| `Configuración inválida: ...` | Falta el archivo `.env`: repetir `copy .env.example .env` dentro de `viajes-backend`. |
+| `npm.ps1 ... la ejecución de scripts está deshabilitada` | Se está usando PowerShell: usar el Símbolo del sistema (`cmd`), o escribir `npm.cmd` en lugar de `npm`. |
+| `node` o `docker` "no se reconoce como un comando" | Cerrar la terminal y abrir una nueva; si sigue, reiniciar la PC. |
+| `EADDRINUSE` o `Port 5173 is already in use` | Otro programa usa el puerto 3000 o 5173: cerrarlo (suele ser otra terminal con la aplicación ya abierta). |
+| `port is already allocated` con el 5433 | Otro contenedor usa ese puerto: detenerlo desde Docker Desktop y repetir `docker compose up -d --wait`. |
+| `EBADENGINE` al instalar | Es un aviso por tener otra versión de Node. Lo recomendado es la 22 LTS. |
+| La web abre pero no deja ingresar | El backend no está corriendo: revisar la terminal 1 y http://localhost:3000/ready. |
+| "Demasiados intentos" al ingresar | Es el límite de seguridad (10 ingresos cada 15 minutos): reiniciar el backend con `Ctrl + C` y `npm run dev`. |
+| Empezar de cero con la base | En `viajes-backend`: `docker compose down -v` (**borra todos los datos**), `docker compose up -d --wait` y `npm run setup`. |
 
 ### Accesos de prueba
 
