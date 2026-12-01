@@ -185,7 +185,7 @@ La carrera de la variante D, dos viajes contra un saldo que alcanza para uno, se
 |---|---|
 | `src/infra/db/postgres.js` | Crea los pools y verifica la conexión (`/ready` chequea las tres bases). |
 | `src/infra/db/migrate.js` | Crea los roles y las bases si faltan, aplica las migraciones de cada base con el superusuario y le da al rol de cada módulo sólo permisos de lectura y escritura de filas (DML). `--pruebas` prepara las bases `_test`. |
-| `src/infra/db/seed.js` | Tarifa de desarrollo y los 4 usuarios de demo (pasajero, chofer habilitado, operador y administrador). |
+| `src/infra/db/seed.js` | Tarifa de desarrollo y los usuarios de demo (3 pasajeros, 5 choferes con el 4 sin habilitar, operador y administrador). |
 | `migraciones/001_inicial.sql` | Esquema inicial, índices únicos parciales, `claves_idempotencia`. |
 | `migraciones/002-parametros-tarifa-y-viajes.sql` | Velocidad promedio en la tarifa. |
 | `migraciones/003-ofertas-unicidad-pendiente.sql` | `ux_oferta_pendiente_viaje_chofer`: una sola oferta pendiente por chofer y viaje. |

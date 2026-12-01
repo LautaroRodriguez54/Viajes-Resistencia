@@ -17,6 +17,19 @@ export const lugares = [
 // Donde se ubica el chofer de la demo: junto a la plaza, así queda dentro del radio.
 export const posicionChoferDemo = { latitud: -27.4520, longitud: -58.9860 };
 
+// Punto de salida de cada chofer de prueba, para ver a quién se le ofrece primero (el más cercano al retiro).
+// Cualquier otro chofer sale de la plaza.
+const salidas = new Map([
+  ['chofer2@demo.local', { latitud: -27.4512, longitud: -58.9791 }], // UTN, a 0,8 km de la plaza
+  ['chofer3@demo.local', { latitud: -27.4562, longitud: -59.0225 }], // Terminal, a 3,6 km
+  ['chofer4@demo.local', { latitud: -27.4369, longitud: -58.9808 }], // Domo del Centenario, a 1,7 km
+  ['chofer5@demo.local', { latitud: -27.4450, longitud: -59.0560 }], // Cerca del aeropuerto, a 6,9 km (fuera del radio)
+]);
+
+export function posicionInicialDe(email) {
+  return salidas.get(email) ?? posicionChoferDemo;
+}
+
 export function lugarMasCercano(punto) {
   let mejor = null;
   let menor = Infinity;

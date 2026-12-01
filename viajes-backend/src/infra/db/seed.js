@@ -34,18 +34,44 @@ try {
     `INSERT INTO usuarios (email, password_hash, rol) VALUES ('operador@demo.local', $1, 'operador')
      ON CONFLICT DO NOTHING`, [hashOperador],
   );
-  // Pasajeros (dos, para mostrar las transferencias) y chofer de demo, con los mismos accesos que figuran en el README de la raíz.
+  // Pasajeros (para las transferencias y el pago pendiente) y choferes de demo, con los mismos accesos que figuran en el README
+  // de la raíz. La web le da a cada chofer un punto de salida distinto (viajes-web/src/datos/lugares.js), para ver el reparto por cercanía.
   // Se crean con el repositorio real: el pasajero deja su `UsuarioRegistrado` en el outbox
   // (la billetera aparece cuando el servidor lo procesa) y el chofer queda con su perfil.
   const usuarios = crearRepositorioUsuariosPostgres(pool);
   const demo = [
     { email: 'pasajero@demo.local', password: 'PasajeroDemo123!', rol: 'pasajero' },
     { email: 'pasajero2@demo.local', password: 'PasajeroDemo123!', rol: 'pasajero' },
+    { email: 'pasajero3@demo.local', password: 'PasajeroDemo123!', rol: 'pasajero' },
     {
       email: 'chofer@demo.local',
       password: 'ChoferDemo123!',
       rol: 'chofer',
       vehiculo: { patente: 'DEMO001', marca: 'Fiat', modelo: 'Cronos' },
+    },
+    {
+      email: 'chofer2@demo.local',
+      password: 'ChoferDemo123!',
+      rol: 'chofer',
+      vehiculo: { patente: 'AB123CD', marca: 'Toyota', modelo: 'Etios' },
+    },
+    {
+      email: 'chofer3@demo.local',
+      password: 'ChoferDemo123!',
+      rol: 'chofer',
+      vehiculo: { patente: 'AC456EF', marca: 'Volkswagen', modelo: 'Gol' },
+    },
+    {
+      email: 'chofer4@demo.local',
+      password: 'ChoferDemo123!',
+      rol: 'chofer',
+      vehiculo: { patente: 'AD789GH', marca: 'Renault', modelo: 'Logan' },
+    },
+    {
+      email: 'chofer5@demo.local',
+      password: 'ChoferDemo123!',
+      rol: 'chofer',
+      vehiculo: { patente: 'AE012JK', marca: 'Chevrolet', modelo: 'Onix' },
     },
   ];
   for (const { email, password, rol, vehiculo } of demo) {
@@ -53,10 +79,13 @@ try {
     const passwordHash = await hasheador.hashear(password);
     await usuarios.crear({ email, passwordHash, rol, vehiculo });
   }
-  // El chofer de demo arranca habilitado, así la demo no depende de pasar antes por el admin.
+  // Los choferes de demo arrancan habilitados, así la demo no depende de pasar antes por el admin. El 4 no:
+  // queda para mostrar que sin el alta del administrador no se reciben viajes.
   await pool.query(
     `UPDATE perfiles_chofer SET habilitado = TRUE, updated_at = now()
-     WHERE usuario_id = (SELECT id FROM usuarios WHERE email = 'chofer@demo.local') AND habilitado = FALSE`,
+     WHERE habilitado = FALSE AND usuario_id IN (
+       SELECT id FROM usuarios
+       WHERE email IN ('chofer@demo.local', 'chofer2@demo.local', 'chofer3@demo.local', 'chofer5@demo.local'))`,
   );
   console.log('Parámetros de tarifa y usuarios de desarrollo cargados.');
 } finally {

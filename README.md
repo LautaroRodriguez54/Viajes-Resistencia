@@ -171,7 +171,12 @@ Los crea `npm run setup` (seed, **sólo para desarrollo**; no son secretos, son 
 |---|---|---|---|
 | Pasajero | `pasajero@demo.local` | `PasajeroDemo123!` | Pedir viajes, billetera, historial. Arranca con saldo 0 |
 | Segundo pasajero | `pasajero2@demo.local` | `PasajeroDemo123!` | Para mostrar las transferencias entre pasajeros |
-| Chofer | `chofer@demo.local` | `ChoferDemo123!` | Ya habilitado (Fiat Cronos, `DEMO001`): prender "Disponible", aceptar ofertas, avanzar y finalizar |
+| Tercer pasajero | `pasajero3@demo.local` | `PasajeroDemo123!` | Sin saldo: para mostrar el pago pendiente |
+| Chofer | `chofer@demo.local` | `ChoferDemo123!` | Ya habilitado (Fiat Cronos, `DEMO001`): prender "Disponible", aceptar ofertas, avanzar y finalizar. Sale de la plaza |
+| Chofer 2 | `chofer2@demo.local` | `ChoferDemo123!` | Habilitado (Toyota Etios, `AB123CD`). Sale de la UTN, a 0,8 km de la plaza |
+| Chofer 3 | `chofer3@demo.local` | `ChoferDemo123!` | Habilitado (Volkswagen Gol, `AC456EF`). Sale de la Terminal, a 3,6 km |
+| Chofer 4 | `chofer4@demo.local` | `ChoferDemo123!` | **Sin habilitar** (Renault Logan, `AD789GH`), para mostrar el alta del administrador. Sale del Domo, a 1,7 km |
+| Chofer 5 | `chofer5@demo.local` | `ChoferDemo123!` | Habilitado (Chevrolet Onix, `AE012JK`). Sale junto al aeropuerto, a 6,9 km: fuera del radio de 5 km |
 | Operador | `operador@demo.local` | `OperadorDemo123!` | Ver viajes activos, cancelar con motivo, reintentar cobros pendientes |
 | Administrador | `admin@demo.local` | `AdminDemo123!` | Habilitar choferes, cambiar la tarifa, métricas del proceso |
 

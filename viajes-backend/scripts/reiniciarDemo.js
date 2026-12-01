@@ -1,6 +1,6 @@
 // Deja la base de desarrollo como recién instalada, para mostrar la demo prolija: borra las tres bases
 // (viajes, billetera y lectura) y corre `npm run setup`, que las vuelve a crear con las migraciones, la tarifa
-// y los 4 usuarios de demo. Después, con el servidor levantado, se carga saldo con `npm run cargar-saldo`.
+// y los usuarios de demo. Después, con el servidor levantado, se carga saldo con `npm run cargar-saldo`.
 //
 // Es destructivo a propósito, así que tiene tres frenos: sólo con --confirmar, nunca con NODE_ENV=production
 // y sólo contra un Postgres local. Las bases *_test no se tocan.
@@ -50,6 +50,6 @@ try {
 
 execFileSync(process.execPath, ['src/infra/db/migrate.js'], { stdio: 'inherit' });
 execFileSync(process.execPath, ['src/infra/db/seed.js'], { stdio: 'inherit' });
-console.log('\nListo: bases nuevas con los 4 usuarios de demo y la tarifa 2026.');
+console.log('\nListo: bases nuevas con los usuarios de demo y la tarifa 2026.');
 console.log('Con el servidor levantado (reinicialo si estaba corriendo), cargá saldo:');
 console.log('  npm run cargar-saldo -- pasajero@demo.local 5000000');
