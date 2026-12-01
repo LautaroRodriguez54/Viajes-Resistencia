@@ -164,3 +164,4 @@ Al 26/11/2026 (noche, después del #32): **la pila #14 → #19 está en `main`**
 - La comparación de la auditoría del 26/11 con el código está en `REVISION-EQUIPO.md`, sección 8.
 - **Revisor**: desde el 26/11, Lucas revisa todos los PR de Agustín.
 - Pendiente de Lautaro: ampliar la suite E2E (hoy hay 1 test, que llega hasta `pago_pendiente`) y dejar una revisión registrada en el #20, el #38 y el #39, que se fusionaron sin revisión.
+- **30/11** (Agustín): README raíz, "Cómo correrlo" paso a paso para una PC nueva, probado en un clon limpio (272/272). En un volumen nuevo, `npm run setup` apenas termina `docker compose up -d` falla porque Postgres todavía está inicializando: usar `docker compose up -d --wait`.
