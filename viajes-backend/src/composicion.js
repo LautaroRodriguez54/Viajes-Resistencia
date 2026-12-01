@@ -20,6 +20,7 @@ import { crearRegistrarUsuario } from './aplicacion/autenticacion/registrarUsuar
 import { crearIniciarSesion } from './aplicacion/autenticacion/iniciarSesion.js';
 import { crearProcesarCargaWebhook } from './aplicacion/billetera/procesarCargaWebhook.js';
 import { crearIniciarCargaDeSaldo, crearConfirmarCargaDeSaldo } from './aplicacion/billetera/cargarSaldoDesdeWeb.js';
+import { crearTransferirSaldo } from './aplicacion/billetera/transferirSaldo.js';
 import { crearPasarelaPagosSimulada } from './infra/externos/pasarelaPagosSimulada.js';
 import { crearSolicitarViaje } from './aplicacion/viajes/solicitarViaje.js';
 import { crearEstimarViaje } from './aplicacion/viajes/estimarViaje.js';
@@ -78,6 +79,7 @@ export function componerAplicacion() {
       iniciarCargaDeSaldo: crearIniciarCargaDeSaldo({ billeteras }),
       confirmarCargaDeSaldo: crearConfirmarCargaDeSaldo({ billeteras, pasarela }),
     }),
+    transferirSaldo: crearTransferirSaldo({ usuarios, tieneDeuda: viajes.tieneDeuda, billeteras }),
     // CQRS (tema 13): la pantalla lee la proyección; el cobro sigue sumando movimientos en `billetera`.
     consultarSaldoPorPasajero: proyectorSaldos.consultarSaldoPorPasajero,
     // Los movimientos se leen de la base `billetera`, sin proyección (ADR 009).

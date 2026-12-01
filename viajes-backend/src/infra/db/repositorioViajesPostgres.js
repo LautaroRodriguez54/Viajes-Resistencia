@@ -211,6 +211,15 @@ export function crearRepositorioViajesPostgres(pool) {
     },
     // Lecturas del chofer (sin bloqueos): la web las consulta cada 2 s mientras no haya SSE.
     // Sólo devuelve una oferta pendiente, vigente y de un viaje que todavía se puede asignar.
+    // ¿El pasajero debe algún viaje? Lo consulta la transferencia de saldo (ADR 012).
+    async tieneDeuda(pasajeroId) {
+      const { rowCount } = await pool.query(
+        "SELECT 1 FROM viajes WHERE pasajero_id = $1 AND estado = 'pago_pendiente' LIMIT 1",
+        [pasajeroId],
+      );
+      return rowCount > 0;
+    },
+
     async buscarOfertaPendienteDelChofer(choferId) {
       const { rows } = await pool.query(
         `SELECT o.id AS oferta_id, o.viaje_id, o.vence_at, v.estimacion_centavos,

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { ErrorDeDominio } from '../../dominio/errores.js';
 import { calcularSaldo, decidirCobro, TipoMovimientoBilletera } from '../../dominio/billetera/billetera.js';
+import { exigirMismaTransferencia, exigirSaldoParaTransferir } from '../../dominio/billetera/transferencia.js';
 import { crearCandados } from './candados.js';
 
 // Mismo contrato que repositorioBilleterasPostgres (puerto repositorioBilletera), sin base.
@@ -12,6 +13,7 @@ export function crearRepositorioBilleteraEnMemoria() {
   const billeteras = new Map(); // pasajeroId → { id, movimientos: [{ tipo, importeCentavos, viajeId, referenciaExterna }] }
   const eventosWebhook = new Set();
   const eventosConsumidos = new Set();
+  const transferencias = new Map(); // `billeteraOrigenId:clave` → { transferencia, billeteraDestinoId }
   const eventos = [];
   const tomarCandado = crearCandados();
 
@@ -62,7 +64,7 @@ export function crearRepositorioBilleteraEnMemoria() {
 
     async listarMovimientosPorPasajero(pasajeroId, { limite }) {
       return buscar(pasajeroId).movimientos.slice().reverse().slice(0, limite)
-        .map(({ id, tipo, importeCentavos, viajeId, creadoAt }) => ({ id, tipo, importeCentavos, viajeId: viajeId ?? null, creadoAt }));
+        .map(({ id, tipo, importeCentavos, viajeId, contraparte, creadoAt }) => ({ id, tipo, importeCentavos, viajeId: viajeId ?? null, contraparte: contraparte ?? null, creadoAt }));
     },
 
     async cobrar({ pasajeroId, viajeId, importeCentavos }) {
@@ -79,6 +81,42 @@ export function crearRepositorioBilleteraEnMemoria() {
         }
         return { cobrado: decision.cobrado };
       });
+    },
+
+    async transferir({ emisorId, emisorEmail, destinatarioId, destinatarioEmail, importeCentavos, clave }) {
+      // Los dos candados en orden fijo, como el ORDER BY id ... FOR UPDATE de Postgres.
+      const [primero, segundo] = [emisorId, destinatarioId].sort();
+      const soltarPrimero = await tomarCandado(`billetera:${primero}`);
+      const soltarSegundo = await tomarCandado(`billetera:${segundo}`);
+      try {
+        const origen = buscar(emisorId);
+        const destino = billeteras.get(destinatarioId);
+        if (!destino) throw new ErrorDeDominio('DESTINATARIO_NO_ENCONTRADO', 'El destinatario no tiene billetera.');
+        const previa = transferencias.get(`${origen.id}:${clave}`);
+        if (previa) {
+          exigirMismaTransferencia(
+            { billeteraDestinoId: previa.billeteraDestinoId, importeCentavos: previa.transferencia.importeCentavos },
+            { billeteraDestinoId: destino.id, importeCentavos },
+          );
+          return previa.transferencia;
+        }
+        exigirSaldoParaTransferir({ saldoCentavos: calcularSaldo(origen.movimientos), importeCentavos });
+        const creadoAt = new Date();
+        const transferencia = { id: crypto.randomUUID(), importeCentavos, destinatarioEmail, creadaAt: creadoAt };
+        const lados = [
+          [emisorId, origen, TipoMovimientoBilletera.TRANSFERENCIA_ENVIADA, destinatarioEmail],
+          [destinatarioId, destino, TipoMovimientoBilletera.TRANSFERENCIA_RECIBIDA, emisorEmail],
+        ];
+        for (const [pasajeroId, billetera, tipo, contraparte] of lados) {
+          billetera.movimientos.push({ id: crypto.randomUUID(), tipo, importeCentavos, contraparte, creadoAt });
+          eventos.push({ id: crypto.randomUUID(), tipo: 'MovimientoRegistrado', datos: { pasajeroId, tipo, importeCentavos, transferenciaId: transferencia.id } });
+        }
+        transferencias.set(`${origen.id}:${clave}`, { transferencia, billeteraDestinoId: destino.id });
+        return transferencia;
+      } finally {
+        soltarSegundo();
+        soltarPrimero();
+      }
     },
 
     async crearBilleteraPorEvento({ eventoId, pasajeroId }) {

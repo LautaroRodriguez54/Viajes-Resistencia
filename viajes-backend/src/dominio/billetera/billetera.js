@@ -1,16 +1,27 @@
 import { ErrorDeDominio } from '../errores.js';
 import { validarCentavos } from './dinero.js';
 
-export const TipoMovimientoBilletera = Object.freeze({ CARGA: 'carga', CONSUMO: 'consumo' });
+export const TipoMovimientoBilletera = Object.freeze({
+  CARGA: 'carga',
+  CONSUMO: 'consumo',
+  TRANSFERENCIA_ENVIADA: 'transferencia_enviada',
+  TRANSFERENCIA_RECIBIDA: 'transferencia_recibida',
+});
+
+const SUMAN = [TipoMovimientoBilletera.CARGA, TipoMovimientoBilletera.TRANSFERENCIA_RECIBIDA];
+const RESTAN = [TipoMovimientoBilletera.CONSUMO, TipoMovimientoBilletera.TRANSFERENCIA_ENVIADA];
+
+// Los importes se guardan positivos; el tipo determina el signo. Lo usan el saldo y la proyección.
+export function variacionDeSaldo({ tipo, importeCentavos }) {
+  const importe = validarCentavos(importeCentavos);
+  if (SUMAN.includes(tipo)) return importe;
+  if (RESTAN.includes(tipo)) return -importe;
+  throw new ErrorDeDominio('MOVIMIENTO_INVALIDO', 'Tipo de movimiento de billetera desconocido.');
+}
 
 // El saldo se deriva de movimientos confirmados; no es un campo mutable del dominio.
 export function calcularSaldo(movimientos) {
-  return movimientos.reduce((saldo, movimiento) => {
-    const importe = validarCentavos(movimiento.importeCentavos);
-    if (movimiento.tipo === TipoMovimientoBilletera.CARGA) return saldo + importe;
-    if (movimiento.tipo === TipoMovimientoBilletera.CONSUMO) return saldo - importe;
-    throw new ErrorDeDominio('MOVIMIENTO_INVALIDO', 'Tipo de movimiento de billetera desconocido.');
-  }, 0);
+  return movimientos.reduce((saldo, movimiento) => saldo + variacionDeSaldo(movimiento), 0);
 }
 
 // Regla del cobro, la misma para todos los adaptadores de la billetera:

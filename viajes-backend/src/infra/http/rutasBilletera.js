@@ -17,6 +17,12 @@ const nuevaCarga = z.object({ importeCentavos: z.number().int().positive().max(2
 
 const listado = z.object({ limite: z.coerce.number().int().min(1).max(50).default(20) }).strict();
 
+// El importe (de $ 1 a $ 100.000) lo valida el dominio. El emisor sale siempre del token, nunca del cuerpo.
+const nuevaTransferencia = z.object({
+  destinatarioEmail: z.string().trim().email().max(254),
+  importeCentavos: z.number().int().positive().max(2_000_000_000),
+}).strict();
+
 function validarCarga(body) {
   const resultado = cargaWebhook.safeParse(body);
   if (!resultado.success) throw new ErrorDeDominio('ENTRADA_INVALIDA', 'La carga de billetera es inválida.');
@@ -29,9 +35,11 @@ export function crearRutasBilletera({
   listarMovimientosPorPasajero,
   iniciarCargaDeSaldo,
   confirmarCargaDeSaldo,
+  transferirSaldo,
   idempotente = () => (_req, _res, next) => next(),
   tokens,
   limitadorWebhook = (_req, _res, next) => next(),
+  limitadorTransferencia = (_req, _res, next) => next(),
 }) {
   const router = express.Router();
 
@@ -56,6 +64,18 @@ export function crearRutasBilletera({
     if (!consulta.success) throw new ErrorDeDominio('ENTRADA_INVALIDA', 'Parámetros de consulta inválidos.');
     const movimientos = await listarMovimientosPorPasajero(req.autenticacion.usuarioId, consulta.data);
     res.status(200).json({ movimientos });
+  });
+
+  // Transferencia entre pasajeros. La Idempotency-Key también llega a la billetera, que deduplica por ella.
+  router.post('/me/transferencias', requiereAutenticacion(tokens), soloPasajero, limitadorTransferencia, idempotente('billetera.transferir'), async (req, res) => {
+    const cuerpo = nuevaTransferencia.safeParse(req.body);
+    if (!cuerpo.success) throw new ErrorDeDominio('ENTRADA_INVALIDA', 'Los datos de la transferencia son inválidos.');
+    const transferencia = await transferirSaldo({
+      ...cuerpo.data,
+      pasajeroId: req.autenticacion.usuarioId,
+      clave: req.get('idempotency-key'),
+    });
+    res.status(201).json({ transferencia });
   });
 
   // Carga de saldo desde la web con la pasarela de pagos simulada. Sólo se monta si la composición
