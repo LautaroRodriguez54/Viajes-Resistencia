@@ -1,4 +1,5 @@
 import { ErrorDeDominio } from '../../dominio/errores.js';
+import { variacionDeSaldo } from '../../dominio/billetera/billetera.js';
 
 // Proyección de saldos (tema 13, ADR 009) sobre la base `lectura`. La alimentan los eventos del
 // outbox de la billetera (BilleteraCreada, MovimientoRegistrado) y la lee GET /billetera/me.
@@ -8,13 +9,6 @@ import { ErrorDeDominio } from '../../dominio/errores.js';
 //   orden. Por eso no hace falta una versión por billetera.
 // - Se puede reconstruir desde cero reproduciendo el outbox (`npm run proyecciones:reconstruir`).
 export function crearProyectorSaldosPostgres(pool) {
-  function variacion(evento) {
-    const { tipo, importeCentavos } = evento.datos;
-    if (tipo === 'carga') return importeCentavos;
-    if (tipo === 'consumo') return -importeCentavos;
-    throw new Error(`Movimiento desconocido en el evento ${evento.id}: ${tipo}`);
-  }
-
   return {
     async aplicar(evento) {
       const client = await pool.connect();
@@ -30,7 +24,7 @@ export function crearProyectorSaldosPostgres(pool) {
               `INSERT INTO saldos (pasajero_id, saldo_centavos) VALUES ($1, $2)
                ON CONFLICT (pasajero_id) DO UPDATE
                SET saldo_centavos = saldos.saldo_centavos + EXCLUDED.saldo_centavos, actualizado_at = now()`,
-              [pasajeroId, variacion(evento)],
+              [pasajeroId, variacionDeSaldo(evento.datos)],
             );
           }
         }

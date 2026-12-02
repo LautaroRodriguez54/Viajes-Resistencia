@@ -57,7 +57,10 @@ Accesos de desarrollo que crea `npm run setup` (seed):
 | Rol | Email | Contraseña |
 |---|---|---|
 | Pasajero | `pasajero@demo.local` | `PasajeroDemo123!` |
+| Segundo pasajero (para las transferencias) | `pasajero2@demo.local` | `PasajeroDemo123!` |
+| Tercer pasajero (sin saldo, para el pago pendiente) | `pasajero3@demo.local` | `PasajeroDemo123!` |
 | Chofer (ya habilitado, patente `DEMO001`) | `chofer@demo.local` | `ChoferDemo123!` |
+| Choferes 2, 3 y 5 (habilitados) y 4 (sin habilitar) | `chofer2@demo.local` a `chofer5@demo.local` | `ChoferDemo123!` |
 | Operador | `operador@demo.local` | `OperadorDemo123!` |
 | Administrador | `admin@demo.local` | `AdminDemo123!` |
 
@@ -65,7 +68,7 @@ El pasajero arranca con saldo 0: ver "Cargar saldo para la demo".
 
 ## Dejar la demo como nueva
 
-`npm run demo:reiniciar -- --confirmar` borra las bases de desarrollo (`viajes`, `billetera`, `lectura`; nunca las `_test`) y corre `setup`: quedan sólo los 4 usuarios de demo y la tarifa. Se niega sin `--confirmar`, con `NODE_ENV=production` o contra un Postgres que no sea local. Después hay que reiniciar el servidor y cargar saldo.
+`npm run demo:reiniciar -- --confirmar` borra las bases de desarrollo (`viajes`, `billetera`, `lectura`; nunca las `_test`) y corre `setup`: quedan sólo los 5 usuarios de demo y la tarifa. Se niega sin `--confirmar`, con `NODE_ENV=production` o contra un Postgres que no sea local. Después hay que reiniciar el servidor y cargar saldo.
 
 ## Cargar saldo desde la web (pasarela simulada)
 
@@ -75,6 +78,10 @@ En la billetera del pasajero, **"+ Cargar saldo"** abre un selector de monto ($ 
 2. `POST /billetera/me/cargas/:cargaId/pagar`: la pasarela del servidor (`src/infra/externos/pasarelaPagosSimulada.js`) arma **el mismo webhook firmado con HMAC** del proveedor (`eventoExternoId = checkout-<cargaId>`), y quien acredita es el caso de uso del webhook. La carga queda bloqueada (`FOR UPDATE`) mientras tanto: pagar dos veces, o dos a la vez, acredita una sola vez.
 
 El secreto nunca llega al navegador. Está activa salvo con `NODE_ENV=production`; `PASARELA_SIMULADA_HABILITADA=true|false` lo fuerza. Test: `tests/integracion/cargaDesdeWeb.test.js`.
+
+## Transferir saldo a otro pasajero
+
+En la billetera, **"Transferir a otro pasajero"** pide el email y el importe, muestra una confirmación y llama a `POST /billetera/me/transferencias` (ADR 012). De $ 1 a $ 100.000 y hasta el saldo disponible; se rechaza con un viaje sin pagar. Para la demo: cargar saldo con `pasajero@demo.local` y transferirle a `pasajero2@demo.local`. Límite: 10 por minuto por pasajero (`RATE_LIMIT_TRANSFERENCIA_*`). Test: `tests/integracion/transferencias.test.js`.
 
 ## Cargar saldo para la demo (por comando)
 
@@ -98,7 +105,7 @@ Cada ruta verifica el rol antes que cualquier otra cosa (403 si no corresponde),
 
 | Rol | Qué puede hacer | Endpoints |
 |---|---|---|
-| Pasajero | Pedir viajes, buscar chofer, cancelar antes de que lo levanten, ver su historial, su billetera y sus movimientos, pagar una deuda | `POST /viajes`, `GET /viajes`, `GET /viajes/:id`, `POST /viajes/:id/ofertas`, `POST /viajes/:id/cancelar`, `POST /viajes/:id/reintentar-cobro`, `GET /billetera/me`, `GET /billetera/me/movimientos` |
+| Pasajero | Pedir viajes, buscar chofer, cancelar antes de que lo levanten, ver su historial, su billetera y sus movimientos, pagar una deuda | `POST /viajes`, `GET /viajes`, `GET /viajes/:id`, `POST /viajes/:id/ofertas`, `POST /viajes/:id/cancelar`, `POST /viajes/:id/reintentar-cobro`, `GET /billetera/me`, `GET /billetera/me/movimientos`, `POST /billetera/me/transferencias` |
 | Chofer | Disponibilidad y ubicación, ver y aceptar o rechazar ofertas, avanzar, finalizar (cobra) y cancelar en `asignado` o `chofer_en_camino` | `PUT /choferes/me/disponibilidad`, `PUT /choferes/me/ubicacion`, `GET /choferes/me/ofertas`, `GET /choferes/me/viaje-actual`, `POST /ofertas/:id/aceptar`, `POST /ofertas/:id/rechazar`, `POST /choferes/viajes/:id/estado`, `POST /choferes/viajes/:id/finalizar`, `POST /choferes/viajes/:id/cancelar` |
 | Operador | Ver los viajes activos, cancelar con motivo obligatorio, reintentar un cobro pendiente | `GET /operador/viajes?estado=activos`, `POST /operador/viajes/:id/cancelar`, `POST /operador/viajes/:id/reintentar-cobro` |
 | Administrador | Habilitar choferes, cambiar la tarifa (crea una nueva activa), ver métricas del proceso | `GET /admin/choferes`, `PATCH /admin/choferes/:id/habilitacion`, `GET /admin/tarifa`, `POST /admin/tarifa`, `GET /admin/metricas` |

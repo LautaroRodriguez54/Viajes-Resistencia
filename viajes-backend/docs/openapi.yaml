@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Viajes Resistencia · API del backend
-  version: 0.13.0
+  version: 0.14.1
   summary: Viajes a demanda con billetera y pagos (grupo 4, variante D).
   description: |
     Contrato HTTP del backend. Es la **fuente de verdad** de la API: `docs/api.md` sólo lo resume.
@@ -13,7 +13,7 @@ info:
     - **Errores**: siempre `{ "error": { "codigo", "requestId" } }`, sin stack trace. El `requestId` coincide con el header `X-Request-Id` de la respuesta y con los logs del servidor. Se puede mandar un `X-Request-Id` propio (1 a 128 caracteres ASCII visibles) para seguir un pedido.
     - **Autenticación**: `Authorization: Bearer <accessToken>` (JWT HS256, 15 min por defecto). El rol sale del token; un rol que no corresponde da `403 RECURSO_PROHIBIDO`.
     - **Idempotencia** (ADR 010): las operaciones que crean o cobran exigen el header `Idempotency-Key` (un UUID por intención). Repetir la misma clave con el mismo pedido devuelve la respuesta guardada con `Idempotency-Replayed: true` y no ejecuta nada. Ver el parámetro `IdempotencyKey`.
-    - **Límite de tasa**: login, webhook y ubicación responden `429 LIMITE_DE_PETICIONES_EXCEDIDO` y mandan los headers `RateLimit-*` (borrador IETF, draft-6).
+    - **Límite de tasa**: login, webhook, ubicación y transferencias responden `429 LIMITE_DE_PETICIONES_EXCEDIDO` y mandan los headers `RateLimit-*` (borrador IETF, draft-6).
 
     ## Equivalencias con el TP integrador (Fernández)
     | En esta API | En la consigna |
@@ -760,7 +760,7 @@ paths:
       tags: [Billetera]
       summary: Saldo de la billetera propia (pasajero)
       description: |
-        El saldo no se guarda en el modelo de escritura: es la suma de cargas menos consumos. Este endpoint lee la proyección de saldos (CQRS, ADR 009), que se actualiza por eventos unos cientos de milisegundos después de cada movimiento. El cobro nunca decide con este valor.
+        El saldo no se guarda en el modelo de escritura: es la suma de lo que entra (cargas y transferencias recibidas) menos lo que sale (consumos y transferencias enviadas). Este endpoint lee la proyección de saldos (CQRS, ADR 009), que se actualiza por eventos unos cientos de milisegundos después de cada movimiento. El cobro nunca decide con este valor.
         Recién registrado, el pasajero puede recibir `404 BILLETERA_NO_ENCONTRADA` durante ese mismo lapso.
       operationId: consultarSaldo
       responses:
@@ -787,7 +787,7 @@ paths:
       tags: [Billetera]
       summary: Movimientos de la billetera propia (pasajero)
       description: |
-        Cargas y consumos, del más nuevo al más viejo. Se leen de la base `billetera`, que es la fuente de verdad del dinero (ADR 009): sin proyección y sin atraso. Los movimientos son inmutables; una corrección sería un movimiento nuevo.
+        Cargas, consumos y transferencias, del más nuevo al más viejo. Se leen de la base `billetera`, que es la fuente de verdad del dinero (ADR 009): sin proyección y sin atraso. Los movimientos son inmutables; una corrección sería un movimiento nuevo.
       operationId: listarMovimientos
       parameters:
         - $ref: '#/components/parameters/Limite'
@@ -807,8 +807,8 @@ paths:
                     items: { $ref: '#/components/schemas/Movimiento' }
               example:
                 movimientos:
-                  - { id: 0c6c4b1e-2f4b-4f43-9a51-5d0d9f1c2e31, tipo: consumo, importeCentavos: 1300, viajeId: 12f52519-3c56-4c08-add2-ee1a0c6225c7, creadoAt: '2026-11-26T19:25:00.000Z' }
-                  - { id: 7d1e9b20-5a3c-4c7e-8f61-2b3c4d5e6f70, tipo: carga, importeCentavos: 500000, viajeId: null, creadoAt: '2026-11-26T19:00:00.000Z' }
+                  - { id: 0c6c4b1e-2f4b-4f43-9a51-5d0d9f1c2e31, tipo: consumo, importeCentavos: 1300, viajeId: 12f52519-3c56-4c08-add2-ee1a0c6225c7, contraparte: null, creadoAt: '2026-11-26T19:25:00.000Z' }
+                  - { id: 7d1e9b20-5a3c-4c7e-8f61-2b3c4d5e6f70, tipo: carga, importeCentavos: 500000, viajeId: null, contraparte: null, creadoAt: '2026-11-26T19:00:00.000Z' }
         '400': { $ref: '#/components/responses/EntradaInvalida' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
         '403': { $ref: '#/components/responses/Prohibido' }
@@ -817,6 +817,61 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /billetera/me/transferencias:
+    post:
+      tags: [Billetera]
+      summary: Transferir saldo a otro pasajero
+      description: |
+        Mueve saldo de la billetera propia (la del token) a la de otro pasajero, de $ 1 a $ 100.000 y **hasta el saldo disponible** (ADR 012). Las dos billeteras se bloquean en orden fijo y el débito y el crédito van en la misma transacción: nunca es parcial ni deja saldo negativo. No se puede transferir con un viaje en `pago_pendiente`. No tiene anulación.
+      operationId: transferirSaldo
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [destinatarioEmail, importeCentavos]
+              properties:
+                destinatarioEmail: { type: string, format: email, maxLength: 254, description: No distingue mayúsculas. }
+                importeCentavos: { type: integer, minimum: 100, maximum: 10000000 }
+            example: { destinatarioEmail: pasajero2@demo.local, importeCentavos: 250000 }
+      responses:
+        '201':
+          description: Transferida.
+          headers: { Idempotency-Replayed: { $ref: '#/components/headers/IdempotencyReplayed' } }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [transferencia]
+                properties:
+                  transferencia: { $ref: '#/components/schemas/Transferencia' }
+              example:
+                transferencia: { id: 3a0d7c52-1b64-4f6e-9c1d-8e7f6a5b4c3d, importeCentavos: 250000, destinatarioEmail: pasajero2@demo.local, creadaAt: '2026-11-30T20:00:00.000Z' }
+        '400': { $ref: '#/components/responses/EntradaOClaveInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404':
+          description: '`DESTINATARIO_NO_ENCONTRADO` (el email no existe o no es de un pasajero: no se distingue) o `BILLETERA_NO_ENCONTRADA` (la propia).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: '`SALDO_INSUFICIENTE`, `DEUDA_PENDIENTE` (hay un viaje sin pagar) o `PEDIDO_EN_CURSO`. No se movió nada.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: { codigo: SALDO_INSUFICIENTE, requestId: 6f1c2d4e-8a0b-4c3d-9e2f-1a2b3c4d5e6f } }
+        '422':
+          description: '`TRANSFERENCIA_A_SI_MISMO` o `CLAVE_IDEMPOTENCIA_REUTILIZADA`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
   /billetera/me/cargas:
     post:
       tags: [Billetera]
@@ -1425,7 +1480,7 @@ components:
           additionalProperties: false
           required: [patente, marca, modelo]
           properties:
-            patente: { type: string, minLength: 4, maxLength: 16 }
+            patente: { type: string, minLength: 4, maxLength: 16, description: 'Se guarda en mayúsculas, sin espacios ni guiones; es única.' }
             marca: { type: string, minLength: 1, maxLength: 60 }
             modelo: { type: string, minLength: 1, maxLength: 60 }
     Usuario:
@@ -1612,13 +1667,23 @@ components:
     Movimiento:
       type: object
       additionalProperties: false
-      required: [id, tipo, importeCentavos, viajeId, creadoAt]
+      required: [id, tipo, importeCentavos, viajeId, contraparte, creadoAt]
       properties:
         id: { type: string, format: uuid }
-        tipo: { type: string, enum: [carga, consumo] }
+        tipo: { type: string, enum: [carga, consumo, transferencia_enviada, transferencia_recibida] }
         importeCentavos: { type: integer, minimum: 1 }
         viajeId: { type: [string, 'null'], format: uuid, description: Sólo en los consumos. }
+        contraparte: { type: [string, 'null'], format: email, description: Email del otro pasajero. Sólo en las transferencias. }
         creadoAt: { type: string, format: date-time }
+    Transferencia:
+      type: object
+      additionalProperties: false
+      required: [id, importeCentavos, destinatarioEmail, creadaAt]
+      properties:
+        id: { type: string, format: uuid }
+        importeCentavos: { type: integer, minimum: 100, maximum: 10000000 }
+        destinatarioEmail: { type: string, format: email }
+        creadaAt: { type: string, format: date-time }
     CargaDeSaldo:
       type: object
       additionalProperties: false
